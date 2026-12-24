@@ -36,6 +36,28 @@ Cada campaña cuenta con una vista dedicada a pantalla completa (`/organizations
 
 ## 3. Experiencia del Asistente (Reclamo en 1 Clic)
 
+```mermaid
+sequenceDiagram
+    actor Org as Organizador (Modo Evento)
+    actor Att as Asistente
+    participant OBP as Open Badges Platform
+    participant Google as Google OIDC
+
+    Org->>OBP: Proyecta pantalla completa (/present)
+    loop Cada 30 segundos (si token rotativo activo)
+        OBP-->>Org: Actualiza QR con nuevo token HMAC-SHA256 + contador
+    end
+    Att->>OBP: Escanea QR -> GET /claim/{code}?t={token}
+    OBP-->>Att: Vista previa pública de la insignia
+    alt Sin sesión iniciada
+        Att->>Google: Inicia sesión con Google (conserva ruta de retorno)
+        Google-->>OBP: Sesión OIDC válida
+    end
+    Att->>OBP: Clic en "Reclamar" -> POST /api/me/claims/{code}/redeem
+    OBP->>OBP: Valida vigencia, cupo, token y no duplicidad
+    OBP-->>Att: Insignia creada y disponible en /badges
+```
+
 1. El asistente escanea el código QR con la cámara de su teléfono y llega a la página pública de vista previa (`/claim/{code}`).
 2. Si aún no tiene sesión iniciada, hace clic para autenticarse con **Google**. La plataforma conserva automáticamente su ruta de retorno para devolverlo exactamente a la pantalla de reclamo tras iniciar sesión.
 3. Confirma con un clic y la plataforma:

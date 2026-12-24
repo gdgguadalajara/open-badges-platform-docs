@@ -6,6 +6,38 @@ Una insignia digital en esta plataforma no es un simple archivo gráfico; es un 
 
 El estándar se basa en cuatro recursos públicos interconectados mediante **JSON-LD**:
 
+```mermaid
+flowchart LR
+    subgraph Emision["1. Emisión"]
+        E1["CreateAssertion"] --> E2["SHA-256(email)"]
+        E2 --> E3["Assertion JSON-LD (hosted)"]
+        E3 --> E4["Vista HTML (Qute)"]
+    end
+
+    subgraph Endpoints["2. Endpoints Públicos Open Badges 2.0"]
+        A["GET /api/v2/assertions/{id}"]
+        B["GET /api/v2/badges/{id}"]
+        I["GET /api/v2/issuers/{id}"]
+        R["GET /api/v2/issuers/{id}/revocations"]
+        IMG["GET /api/storage/images/{id}"]
+    end
+
+    subgraph Baking["3. Badge Baking"]
+        BK["GET /api/admin/assertions/{id}/bakedimage"]
+        PNG["PNG: Chunk tEXt 'openbadges'"]
+        SVG["SVG: Elemento openbadges:assertion"]
+    end
+
+    E3 --> A
+    E4 --> A
+    A -->|"badge"| B
+    B -->|"issuer"| I
+    B -->|"image"| IMG
+    I -->|"revocationList"| R
+    BK --> PNG
+    BK --> SVG
+```
+
 | Recurso | Endpoint | Descripción |
 | :--- | :--- | :--- |
 | **Issuer (Emisor)** | `GET /api/v2/issuers/{issuerUuid}` | Perfil oficial de la entidad que otorga el reconocimiento (nombre, sitio web, correo, logotipo y enlace a su lista de revocación). |

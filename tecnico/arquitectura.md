@@ -6,6 +6,68 @@ La plataforma **Open Badges Platform** está diseñada como un **monolito modula
 
 La aplicación corre sobre una única instancia de **Quarkus (Java 21)** que sirve tanto la API REST como el frontend compilado estáticamente mediante **Quarkus Quinoa**, eliminando problemas de CORS y simplificando drásticamente el despliegue.
 
+### Contexto del Sistema
+
+```mermaid
+flowchart TB
+    subgraph Actores
+        SA["SuperAdmin (Admin de Plataforma)"]
+        OA["Org Owner / Admin (Equipo Emisor)"]
+        REC["Receptor (Poseedor de Insignias)"]
+        VER["Verificador Externo (Reclutador / 1EdTech)"]
+    end
+
+    OBP["Open Badges Platform (Quarkus + Nuxt 4 SPA)"]
+
+    subgraph Externos["Servicios Externos"]
+        GOOGLE["Google OIDC (Autenticación)"]
+        RESEND["Resend API (Correos y Webhooks)"]
+        DB[("PostgreSQL (Datos + Imágenes + Flyway)")]
+    end
+
+    SA -->|"Alta de emisores y supervisión"| OBP
+    OA -->|"Miembros, insignias, emisión, QR y revocación"| OBP
+    REC -->|"Reclamo, perfil público y descarga PNG/SVG"| OBP
+    VER -->|"Verificación HTML / JSON-LD y RevocationList"| OBP
+
+    OBP <-->|"OIDC / UserInfo"| GOOGLE
+    OBP <-->|"REST Client + Webhooks"| RESEND
+    RESEND -.->|"Notificaciones y verificación"| REC
+    OBP <-->|"Hibernate Panache + Flyway"| DB
+```
+
+### Topología de Runtime
+
+```mermaid
+flowchart LR
+    CLIENT["Navegador / Cliente HTTP"]
+
+    subgraph QUARKUS["Quarkus Runtime (Java 21 — :8080)"]
+        HTTP["Vert.x HTTP Server"]
+        NUXT["Nuxt 4 SPA (Quinoa + Orval)"]
+        FILTERS["Filtros OIDC + AccountAugmentor + @SuperAdmin / @OrgRole"]
+        RESOURCES["JAX-RS Resources"]
+        USECASES["Application Layer (Use Cases .run)"]
+        ENGINE["Qute + BakeImage + Scheduler"]
+        ORM["Hibernate ORM Panache + Flyway"]
+    end
+
+    GOOGLE["Google OIDC"]
+    RESEND["Resend API"]
+    PG[("PostgreSQL")]
+
+    CLIENT --> HTTP
+    HTTP -->|"Rutas SPA"| NUXT
+    HTTP -->|"/api/*"| FILTERS
+    NUXT -->|"Fetch (Orval)"| FILTERS
+    FILTERS --> RESOURCES --> USECASES
+    USECASES --> ENGINE
+    USECASES --> ORM
+    USECASES --> RESEND
+    FILTERS <--> GOOGLE
+    ORM <--> PG
+```
+
 ### 1. Frontend (Nuxt 4 SPA)
 Construido con **Nuxt 4** (Vue 3, `ssr: false`) y **Tailwind CSS v4** con tokens semánticos propios (identidad visual *"Sello Soberano"*, soporte para modo claro y oscuro) e iconos mediante `@nuxt/icon`.
 * El cliente HTTP y los tipos TypeScript se generan automáticamente desde la especificación OpenAPI (`openapi.yaml`) usando **Orval**.
@@ -38,9 +100,53 @@ El motor central está organizado por **módulos de dominio** bajo `com.gdgguada
 * **Búsqueda Optimizada:** Uso de índices trigram (`pg_trgm`) en PostgreSQL para búsquedas rápidas de destinatarios y acreditaciones.
 * **Almacenamiento de Imágenes:** Las imágenes de insignias, logotipos de organizaciones y avatares se almacenan directamente en PostgreSQL (`bytea`) tras pasar validación estricta de cabecera (*magic bytes*), dimensiones y sanitización XML/SVG.
 
+### Modelo Entidad-Relación
+
+```mermaid
+erDiagram
+    accounts ||--o{ linked_emails : "vincula correos"
+    accounts ||--o{ issuer_members : "pertenece a"
+    accounts |o--o{ assertions : "reclama"
+    accounts ||--o{ claim_redemptions : "canjea QR"
+    accounts ||--o{ audit_logs : "ejecuta"
+    issuers ||--o{ issuer_members : "tiene miembros"
+    issuers ||--o{ pending_memberships : "invita por correo"
+    issuers ||--o{ badge_classes : "define"
+    images ||--o{ badge_classes : "ilustra"
+    badge_classes ||--o{ assertions : "se emite como"
+    badge_classes ||--o{ claim_campaigns : "habilita QR"
+    assertions ||--o{ email_deliveries : "registra envíos"
+    claim_campaigns ||--o{ claim_redemptions : "registra canjes"
+```
+
 ---
 
 ## Flujos Principales
+
+### Autenticación, Invitaciones y Reclamo Automático
+
+```mermaid
+sequenceDiagram
+    actor User as Usuario
+    participant SPA as Nuxt 4 SPA
+    participant OIDC as Quarkus OIDC + Google
+    participant Aug as AccountAugmentor
+    participant Claim as ClaimAssertions / PendingMemberships
+
+    User->>SPA: Accede a ruta protegida o /claim/code
+    SPA->>OIDC: GET /api/auth/me
+    alt Sin sesión OIDC
+        SPA-->>User: Redirige a Google Login (conservando ruta)
+        User->>OIDC: Autentica con Google
+        OIDC-->>Aug: SecurityIdentity + UserInfo
+        Aug->>Aug: Busca Account (o auto-crea si es SuperAdmin)
+        opt Account existe
+            Aug->>Claim: Reclama Assertions pendientes (SHA-256)
+            Aug->>Claim: Activa PendingMemberships por correo
+        end
+    end
+    SPA-->>User: Redirige a la ruta original o /register
+```
 
 ### Flujo de Emisión Directa y Seguimiento
 1. **Autenticación y Autorización:** Un miembro autorizado (`OWNER`, `ADMIN` o `SuperAdmin`) accede al panel de su organización vía Google OIDC.
