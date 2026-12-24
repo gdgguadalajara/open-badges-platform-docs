@@ -1,57 +1,54 @@
 # Manual de Super Administrador: Gestión de Instituciones
 
-Como Super Administrador, eres el responsable de configurar la estructura base de la plataforma. Tu labor principal es dar de alta a las instituciones emisoras y asignar a los líderes que gestionarán cada una.
+Como **Super Administrador**, eres el responsable de configurar la estructura base de la plataforma. Tu labor principal es dar de alta a las organizaciones emisoras (`Issuer`), asignar a sus primeros líderes y supervisar el ecosistema completo.
 
 ## 1. ¿Quién es un Super Administrador?
 
-A diferencia de otros roles, el estatus de **Super Administrador** no se asigna dentro de la aplicación. Por seguridad, este permiso se define directamente en la configuración del servidor (infraestructura).
-
-Para otorgar este nivel de acceso, se deben incluir los correos electrónicos en la variable de entorno:
+Por seguridad, el estatus de **Super Administrador** no se asigna desde la interfaz web. Se define directamente en la configuración del servidor mediante la variable de entorno:
 
 > `COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_SECURITY_SUPER_ADMINS`
 
-* **Formato:** Lista de correos separados por comas.
+* **Formato:** Lista de correos electrónicos separados por coma.
 * **Ejemplo:** `admin@gdgguadalajara.com,lider@gdgguadalajara.com`
 
-## 2. Registro de una nueva Institución
+Al iniciar sesión por primera vez con Google, el sistema crea automáticamente tu cuenta con privilegios de Super Administrador. Además, cuentas con **acceso administrativo global** sobre cualquier organización registrada (bypass automático sobre `@OrgRole`).
 
-Antes de que se puedan emitir insignias, es necesario crear el perfil de la **Institución**. Este perfil alimentará los metadatos del estándar Open Badges como el **Issuer** (Emisor).
+> [!TIP]
+> Este diseño garantiza que nadie pueda promoverse a Super Administrador modificando la base de datos sin tener acceso directo a las variables de entorno del servidor.
 
-### Datos requeridos para el alta:
+---
 
-| Campo                 | Descripción                                                |
-| --------------------- | ---------------------------------------------------------- |
-| **Nombre**            | Nombre oficial de la organización (ej. *GDG Guadalajara*). |
-| **Sitio Web**         | URL oficial de la institución.                             |
-| **URL del Logo**      | Enlace directo a la imagen del logo.                       |
-| **Email de Contacto** | Correo institucional de referencia.                        |
-| **Breve Descripción** | Resumen de la misión de la institución.                    |
+## 2. Registro de una Nueva Organización
 
-## 3. Gestión de Roles y Permisos
+Antes de emitir insignias, es necesario crear el perfil de la **Organización** (que alimentará el objeto `Issuer` del estándar Open Badges 2.0).
 
-Una vez creada la institución, debes delegar su administración. El sistema maneja dos niveles de acceso institucional:
+Desde el menú de **Organizaciones → Nueva Organización** (`/organizations/new`), completa los siguientes datos:
 
-* **Owner (Dueño):** Puede crear y gestionar otros administradores, crear insignias y emitirlas.
-* **Administrator:** Solo puede crear insignias.
+| Campo | Descripción |
+| :--- | :--- |
+| **Nombre** | Nombre oficial de la organización o comunidad (ej. *GDG Guadalajara*). |
+| **Sitio Web** | URL pública oficial de la organización. |
+| **Logotipo** | Imagen oficial (`PNG`, `JPG` o `SVG`). En formato raster: entre `128×128 px` y `1024×1024 px`, proporción máxima `3:1`, peso máximo `2 MB` (`512 KB` en SVG). |
+| **Correo de Contacto** | Correo institucional de referencia expuesto en el perfil del emisor. |
+| **Descripción** | Resumen de la misión o propósito de la organización. |
 
-### ¿Cómo vincular a un Owner o Administrador?
+Una vez creada, tanto tú como los **Owners** de esa organización podrán actualizar su información y logotipo cuando sea necesario.
 
-1. Navega a la sección de **Organizaciones** y selecciona la entidad.
-2. Busca el apartado de **Miembros**.
-3. Ingresa el correo electrónico del usuario.
-4. Selecciona el nivel de acceso deseado.
+---
 
-> [!CAUTION]
-> **Requisito de Sincronización:** El usuario **debe haber iniciado sesión en la plataforma al menos una vez** con su cuenta de Google antes de que puedas asignarle un rol. Si el correo no existe en la base de datos, el sistema no podrá realizar la vinculación.
+## 3. Gestión de Roles e Invitaciones Pendientes
 
-## 4. Flujo de Identidad
+Después de crear la organización, debes delegar su operación a los miembros del equipo institucional. La plataforma maneja dos roles dentro de cada organización:
 
-El flujo correcto para dar de alta a un nuevo equipo institucional es:
+* **Owner (Dueño):** Control total sobre la organización. Puede editar el perfil y logotipo de la organización, administrar miembros e invitaciones, crear insignias, emitir, gestionar campañas QR, consultar analíticas, reenviar correos y revocar/rehabilitar acreditaciones.
+* **Admin (Administrador):** Operación diaria de insignias. Puede crear/eliminar `BadgeClasses`, emitir insignias (correo o CSV), crear y proyectar campañas QR, consultar analíticas, reenviar correos y revocar/rehabilitar acreditaciones. No puede editar la organización ni gestionar miembros.
 
-1. **Login Inicial:** Pide al usuario que ingrese a la plataforma con su cuenta de Google.
-2. **Registro Automático:** Al entrar, Quarkus crea su registro en la base de datos.
-3. **Asignación:** Tú, como Super Admin, ya puedes buscar ese correo en el panel de la Institución y asignarle su rol.
+### ¿Cómo asignar o invitar a un miembro?
 
-### 💡 Nota técnica
+1. Ingresa a la organización y abre la pestaña de **Miembros**.
+2. Introduce el correo electrónico de la persona y elige el rol (`OWNER` o `ADMIN`).
+3. Confirma la asignación:
+   * **Si el usuario ya tiene cuenta en la plataforma:** se vincula inmediatamente como miembro activo.
+   * **Si el usuario aún no ha iniciado sesión:** el sistema crea automáticamente una **Invitación Pendiente** (`PendingMembership`). En cuanto esa persona inicie sesión con Google usando ese correo, el sistema la activará automáticamente con el rol asignado.
 
-Este diseño garantiza que, incluso si la base de datos se viera comprometida, nadie podría promoverse a Super Administrador sin tener acceso directo a las variables de entorno del servidor.
+Desde el mismo panel puedes consultar las invitaciones pendientes y cancelarlas en cualquier momento si fue un error.
