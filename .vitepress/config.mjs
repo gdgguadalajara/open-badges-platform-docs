@@ -1,6 +1,6 @@
-import { defineConfig } from 'vitepress'
+import { withMermaid } from 'vitepress-plugin-mermaid'
 
-export default defineConfig({
+export default withMermaid({
   title: "Open Badges Platform",
   description: "Documentación oficial de la plataforma de insignias digitales",
   lang: 'es-MX',
@@ -82,5 +82,13 @@ export default defineConfig({
     search: {
       provider: 'local'
     }
+  },
+
+  mermaid: {
+    // Opciones de renderizado de Mermaid (tema automático claro/oscuro)
+  },
+
+  mermaidPlugin: {
+    class: 'mermaid my-class'
   }
 })
