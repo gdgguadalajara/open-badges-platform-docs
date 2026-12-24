@@ -1,45 +1,73 @@
-# Manual de Emisión: Entregando Reconocimientos
+# Manual de Emisión, Correos y Revocación
 
-La emisión es el proceso técnico donde vinculamos una **Badge Class** (plantilla) con la identidad de un **Receptor**. En este paso, el sistema genera una firma digital única y la incrusta dentro de la imagen, siguiendo el estándar Open Badges 2.0.
+La emisión vincula una **Badge Class** con uno o más receptores, generando acreditaciones verificables bajo **Open Badges 2.0** con seguimiento de entrega de correo y controles completos de revocación y auditoría.
 
-> [!IMPORTANT]
-> **Permiso Requerido:** Solo los usuarios con rol de **Owner** pueden realizar emisiones. Si eres Administrator y necesitas emitir una insignia, solicita a tu Owner que eleve tu rango o realice la acción por ti.
+> [!NOTE]
+> **Permisos:** Tanto los usuarios con rol **Owner** como **Admin** (además de Super Administradores) pueden emitir insignias, consultar destinatarios, reenviar correos y revocar o rehabilitar acreditaciones.
 
-## 1. Emisión
+---
 
-Este es el método principal para otorgar reconocimientos. Permite emitir una insignia a una o varias personas simultáneamente compartiendo los mismos criterios de validación.
+## 1. Emisión de Insignias
 
-### Pasos para emitir:
+Desde el panel de tu organización, selecciona la **Badge Class** que deseas otorgar (`/organizations/{id}/badge/{badgeId}`).
 
-1. **Selección:** Navega a la sección de tu Institución y selecciona la **Badge Class** (insignia) que deseas otorgar.
-2. **Acceso:** Si posees el rol de **Owner**, verás habilitado el botón **"Emitir Insignia"**.
-3. **Destinatarios:** En el campo de correos, ingresa las direcciones de los receptores.
-* **Formato:** Deben estar separados por **comas** (ej: `user1@gmail.com,user2@gmail.com`).
+### Opciones de carga de destinatarios
+1. **Ingreso manual:** Escribe o pega una lista de correos electrónicos separados por comas o saltos de línea.
+2. **Carga masiva por CSV:** Importa un archivo `.csv` con los destinatarios para emitir lotes grandes de forma rápida y con validación previa de correos.
 
-
-4. **Evidencia (Opcional):** Puedes agregar un texto o enlace en el campo de evidencia para respaldar el otorgamiento.
+### Evidencia (Opcional)
+Puedes adjuntar un texto o enlace en el campo de **Evidencia** para respaldar el otorgamiento (por ejemplo, el enlace a la agenda del evento o al repositorio del taller).
 
 > [!CAUTION]
-> El campo de evidencia es **global**. Esto significa que el texto o enlace que pongas se adjuntará de forma idéntica a **cada una** de las insignias emitidas en ese lote. No utilices este campo para información personalizada (como nombres de proyectos individuales) si estás enviando a múltiples correos a la vez.
+> La evidencia ingresada en un lote es **compartida** para todos los destinatarios incluidos en esa emisión. No incluyas datos personales o enlaces individuales en una emisión masiva.
 
-## 2. El Proceso de "Baking" (Horneado)
+### Privacidad y Deduplicación
+* El sistema normaliza los correos y almacena su hash **SHA-256** en la `Assertion`, evitando exponer correos en texto plano dentro del JSON-LD público.
+* Si un correo ya recibió la misma `BadgeClass`, se evita duplicar la acreditación.
 
-Una vez que confirmas la emisión, el sistema realiza tres acciones críticas:
+---
 
-1. **Generación de Assertions:** Crea un archivo JSON-LD con los datos del receptor.
-2. **Baking:** Inserta los metadatos dentro de los fragmentos (chunks) de la imagen (PNG o SVG).
+## 2. Seguimiento y Reenvío de Correos
 
-Esto garantiza que, si el usuario descarga la imagen y la sube a otro portal (como LinkedIn o un Backpack), la imagen **"sepa quién es su dueño"** y quién la emitió.
+Inmediatamente después de emitir, la plataforma envía una notificación por correo electrónico vía **Resend** con la previsualización de la insignia y el enlace directo para visualizarla y descargar su imagen horneada.
 
-## 3. Notificación al Receptor
+### Estados de Entrega
+Si tu instancia tiene configurados los webhooks de Resend (`/api/webhooks/resend`), podrás ver el estado actualizado de cada notificación en la tabla de destinatarios:
 
-Inmediatamente después de la emisión, el sistema utiliza el servicio de correo (Resend) para enviar un mensaje al receptor.
+| Estado | Significado |
+| :--- | :--- |
+| **QUEUED / SENT** | El correo fue encolado o enviado por Resend. |
+| **DELIVERED** | El servidor de destino confirmó la entrega. |
+| **BOUNCED / FAILED** | El correo rebotó o falló al enviarse (incluye detalle del error). |
 
-* El correo incluye una previsualización de la insignia.
-* Contiene un enlace único para que el usuario pueda visualizar su insignia en la plataforma y descargar el archivo "horneado".
+### Reenvío Individual y Masivo
+* **Reenvío individual:** Si un asistente no encuentra el correo o corrigió su buzón, puedes reenviar su notificación directamente desde la fila del destinatario.
+* **Reenvío masivo de fallidos:** Permite reintentar en un clic todos los envíos que fallaron o rebotaron dentro de una `BadgeClass`.
 
-## 4. Gestión de Insignias Emitidas
+---
 
-Como Owner, puedes supervisar las insignias entregadas desde el panel de la Institución:
+## 3. Búsqueda y Filtrado de Destinatarios
 
-* **Revocación:** En casos excepcionales (error en los datos o falta de mérito), puedes invalidar una insignia. Una vez revocada, cualquier verificador externo la marcará como "No Válida".
+En insignias con cientos o miles de participantes, puedes filtrar la tabla de acreditaciones por:
+* **Texto de búsqueda** (optimizado con índices `pg_trgm` en PostgreSQL).
+* **Estado de acreditación** (activas, reclamadas, pendientes, revocadas).
+
+---
+
+## 4. Revocación, Rehabilitación y Auditoría
+
+En casos de error de emisión, datos incorrectos o incumplimiento de los criterios del logro, la plataforma ofrece control total con trazabilidad completa en `AuditLog`:
+
+### Revocación Individual
+1. Localiza la acreditación en la tabla de destinatarios y selecciona **Revocar**.
+2. Ingresa obligatoriamente un **motivo de revocación**.
+3. Al confirmar:
+   * La acreditación se marca como revocada y aparece inmediatamente en la **Lista de Revocación oficial** del emisor (`/api/v2/issuers/{issuerUuid}/revocations`).
+   * Cualquier validador Open Badges 2.0 la reportará como **inválida / revocada**.
+   * El receptor recibe una notificación informando la revocación.
+
+### Revocación Masiva
+Desde el detalle de la `BadgeClass`, puedes revocar en bloque todas las acreditaciones activas de esa insignia especificando un motivo común.
+
+### Rehabilitación (`Unrevoke`)
+Si una acreditación fue revocada por error, puedes **rehabilitarla**. Volverá a ser válida inmediatamente, desaparecerá de la lista de revocación y la acción quedará registrada en el historial de auditoría.
