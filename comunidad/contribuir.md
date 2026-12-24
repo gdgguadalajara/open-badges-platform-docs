@@ -23,8 +23,8 @@ Las propuestas de mejora, RFCs y discusiones sobre la hoja de ruta se coordinan 
 ## Requisitos para Desarrollo Local
 
 1. **Java JDK 21:** Requerido por Quarkus 3.30+ para ejecutar el backend, el procesamiento de imágenes y el compilador.
-2. **PostgreSQL:** Instancia local o en contenedor (Podman / Docker). Al arrancar, **Flyway** aplica automáticamente todas las migraciones en `src/main/resources/db/migration/`.
-3. **Credenciales de desarrollo:** Un Client ID/Secret de **Google OAuth 2.0** (con callback local) y una API Key de **Resend** para probar correos.
+2. **Motor de Contenedores (Docker o Podman):** Recomendado para levantar **PostgreSQL** y **MailDotNull** en segundos sin instalar servicios en tu sistema operativo.
+3. **Credenciales OAuth de Google (desarrollo):** Un Client ID/Secret de **Google Cloud Console** con callback local (`http://localhost:8080/api/auth/login`).
 4. **Node.js (Opcional):** **Quarkus Quinoa** gestiona automáticamente las dependencias y el servidor de desarrollo de **Nuxt 4** + **Orval**, aunque tener Node instalado localmente facilita tareas manuales en `src/main/webui/`.
 
 > [!CAUTION]
@@ -32,15 +32,89 @@ Las propuestas de mejora, RFCs y discusiones sobre la hoja de ruta se coordinan 
 
 ---
 
+## Entorno Local con Docker / Podman Compose (PostgreSQL + MailDotNull)
+
+Para probar todo el flujo localmente —incluyendo migraciones de **Flyway**, emisión de insignias, verificación de correos secundarios y notificaciones sin enviar correos reales— puedes levantar **PostgreSQL** y **[MailDotNull](https://hub.docker.com/r/maildotnull/maildotnull)** (un servidor local que intercepta llamadas a la API HTTP de Resend y ofrece una bandeja web en tiempo real).
+
+Guarda el siguiente archivo como `compose.dev.yaml` (fuera de Git o en tu carpeta local de trabajo):
+
+```yaml
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: obp-dev-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openbadges
+      POSTGRES_USER: openbadges
+      POSTGRES_PASSWORD: devpassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - obp_dev_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openbadges -d openbadges"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  maildotnull:
+    image: maildotnull/maildotnull:latest
+    container_name: obp-dev-maildotnull
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # Web UI + Mock HTTP API compatible con Resend (POST /emails)
+      - "1025:1025"   # SMTP (opcional)
+
+volumes:
+  obp_dev_pg_data:
+```
+
+Levanta los servicios de desarrollo:
+
+```bash
+docker compose -f compose.dev.yaml up -d
+# o con Podman:
+podman compose -f compose.dev.yaml up -d
+```
+
+### Apuntar Quarkus a PostgreSQL y MailDotNull
+
+Exporta las siguientes variables de entorno en tu terminal antes de iniciar Quarkus (puedes usar cualquier API Key ficticia para Resend cuando apuntas a MailDotNull):
+
+```bash
+export COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_DOMAIN="http://localhost:8080"
+export COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_SECURITY_SUPER_ADMINS="tu-correo@gmail.com"
+
+# PostgreSQL local
+export QUARKUS_DATASOURCE_JDBC_URL="jdbc:postgresql://localhost:5432/openbadges"
+export QUARKUS_DATASOURCE_USERNAME="openbadges"
+export QUARKUS_DATASOURCE_PASSWORD="devpassword"
+
+# Google OIDC (credenciales de desarrollo)
+export QUARKUS_OIDC_CLIENT_ID="TU_CLIENT_ID.apps.googleusercontent.com"
+export QUARKUS_OIDC_CREDENTIALS_SECRET="TU_CLIENT_SECRET"
+
+# Redirigir el cliente REST de Resend hacia MailDotNull
+export QUARKUS_REST_CLIENT_RESEND_API_URL="http://localhost:8025"
+export RESEND_API_KEY="re_dev_mock_key"
+export RESEND_FROM="badges@localhost.test"
+```
+
+> [!TIP]
+> **Inspeccionar correos en tiempo real:** Abre **`http://localhost:8025`** en tu navegador mientras desarrollas. Cada insignia emitida, enlace de confirmación de correo secundario o aviso de revocación aparecerá al instante en la interfaz de MailDotNull sin enviar correos reales ni consumir cuota de Resend.
+
+---
+
 ## Flujo de Trabajo
 
 1. **Fork y Clona:** Haz un fork del repositorio y clónalo en tu máquina.
-2. **Configura variables de entorno locales** (base de datos PostgreSQL, Google OIDC, Resend).
+2. **Levanta PostgreSQL + MailDotNull** con `compose.dev.yaml` y exporta las variables de entorno.
 3. **Modo Desarrollo (Live Coding):**
    ```bash
    ./gradlew quarkusDev -Dvertx.disableURIValidation=true
    ```
-   Quarkus levantará la API en `http://localhost:8080`, Swagger UI en `http://localhost:8080/q/swagger-ui` y orquestará el frontend Nuxt 4 mediante Quinoa.
+   Quarkus aplicará automáticamente las migraciones de Flyway, levantará la API en `http://localhost:8080`, Swagger UI en `http://localhost:8080/q/swagger-ui` y orquestará el frontend Nuxt 4 mediante Quinoa.
 4. **Convenciones de código:**
    * Backend modular en Java 21 (`*Resource`, `application/*` con `.run()`, `model/*` con Panache + UUIDv7 + `DomainException`).
    * Frontend en Nuxt 4 + Vue 3 + Tailwind CSS v4 (tokens semánticos propios), consumiendo los servicios generados por **Orval**.
