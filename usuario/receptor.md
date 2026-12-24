@@ -1,32 +1,70 @@
 # Manual del Receptor: Gestionando tus Logros
 
-Como **Receptor**, eres el dueño de tus reconocimientos. La plataforma no solo te otorga una imagen, sino un activo digital inmutable que certifica tus habilidades ante el mundo. En esta sección aprenderás a visualizar, descargar y presumir tus insignias de forma correcta.
+Como **Receptor**, eres el dueño soberano de tus reconocimientos. Cada insignia que recibes en **Open Badges Platform** es una credencial verificable bajo el estándar **Open Badges 2.0**, lista para compartir en tu perfil público, en LinkedIn o en cualquier mochila digital.
 
-## 1. Tu Panel de Insignias
+---
 
-Al iniciar sesión con tu cuenta de Google, tendrás acceso a tu apartado personal de **Badges**. En este espacio centralizado se listan todos los reconocimientos que te han sido otorgados por las diferentes instituciones registradas en la plataforma.
+## 1. Inicio de Sesión y Reclamo Automático
 
-Cada tarjeta de insignia representa un logro verificado y listo para ser compartido.
+1. Inicia sesión con tu cuenta de **Google** desde `/login`.
+2. En tu primer ingreso, confirma tu nombre y acepta los términos y política de privacidad en `/register`.
+3. **Reclamo automático:** Al autenticarte, la plataforma busca automáticamente cualquier insignia emitida previamente a tu correo electrónico y la añade a tu colección personal.
 
-## 2. Acciones Disponibles
+---
 
-Dentro de tu panel, cada insignia cuenta con herramientas específicas para maximizar su impacto profesional:
+## 2. Vinculación de Correos Secundarios
 
-* **🔗 Copiar Link:** Genera un enlace único hacia la página pública de tu insignia. Es ideal para incluirlo en tu firma de correo, currículum vitae o portafolio personal.
-* **💾 Descargar Archivo (Baked):** Esta es la función más importante. Al descargar la imagen, obtienes un archivo que contiene tus metadatos de acreditación "horneados" internamente. Esta imagen es tu prueba técnica de autenticidad.
-* **💼 Compartir en LinkedIn:** Publica automáticamente tu logro en tu feed o añádelo a la sección de "Certificaciones" de tu perfil profesional de LinkedIn.
+¿Recibiste una insignia en tu correo laboral, universitario o en otra cuenta personal? Puedes unificar todas tus credenciales en una sola cuenta:
 
-## 3. Verificación de Autenticidad
+1. Entra a **Mi Perfil** (`/profile`) y abre la sección de **Correos Vinculados**.
+2. Ingresa el correo electrónico adicional que deseas asociar.
+3. Recibirás un mensaje con un enlace/código de verificación en ese buzón.
+4. Al confirmar, todas las insignias emitidas a ese correo se reclamarán y aparecerán automáticamente en tu panel.
 
-Una de las mayores ventajas del estándar **Open Badges** es que cualquier persona o empresa puede validar que tu insignia es real y no ha sido alterada.
+---
 
-Si necesitas demostrar la validez técnica de tu insignia ante un tercero, puedes utilizar el validador oficial de la industria:
+## 3. Tu Perfil Personal y Perfil Público (`/u/{accountUuid}`)
+
+Puedes personalizar cómo te presentas ante reclutadores y la comunidad desde `/profile`:
+
+* **Información profesional:** Nombre completo, puesto (`Job Title`) y empresa u organización (`Company`).
+* **Foto de perfil:** Imagen cuadrada (`1:1`) en formato `PNG` o `JPG` (hasta `2 MB`).
+* **Sitio web y redes sociales:** Sitio personal, **GitHub**, **GitLab**, **LinkedIn**, **Stack Overflow** y **X**. Puedes escribir directamente tu nombre de usuario (la plataforma genera el enlace con su icono correspondiente) o pegar la URL completa.
+
+Tu perfil público (`/u/{accountUuid}`) muestra tu información profesional junto con todas las insignias que hayas marcado como **públicas**.
+
+---
+
+## 4. Tu Panel de Insignias (`/badges`)
+
+En **Mis Insignias** se listan todos los reconocimientos que has obtenido y reclamado. En cada insignia puedes:
+
+* **👁️ Controlar visibilidad:** Decide de forma individual si la insignia aparece en tu perfil público o se mantiene privada.
+* **🔗 Copiar enlace verificable:** Comparte la URL pública de tu acreditación (`/api/v2/assertions/{uuid}`) en tu CV, portafolio o firma de correo.
+* **💾 Descargar imagen horneada (Baked PNG / SVG):** Descarga el archivo con el JSON-LD de tu acreditación incrustado directamente en sus metadatos. Es tu prueba portable de autenticidad para subir a mochilas digitales como Canvas Badges / Badgr.
+* **💼 Compartir en LinkedIn:** Añade tu insignia a tu perfil o compártela en tu feed profesional.
+
+> [!NOTE]
+> Si una insignia fue **revocada** por su emisor, se mostrará claramente marcada como revocada y sus acciones de descarga/compartición quedarán deshabilitadas.
+
+---
+
+## 5. Reclamar Insignias en Eventos (Código QR)
+
+Cuando una comunidad proyecte un código QR en un taller o conferencia:
+1. Escanea el código con tu teléfono.
+2. Si no tenías sesión abierta, inicia sesión con Google (volverás automáticamente a la página de la insignia).
+3. Pulsa **Reclamar insignia** y quedará guardada al instante en tu panel de `/badges`.
+
+---
+
+## 6. Verificación de Autenticidad
+
+Cualquier persona o empleador puede validar que tu insignia es auténtica y no ha sido revocada:
+
+1. Abriendo el enlace público de la acreditación (`/api/v2/assertions/{uuid}`), que muestra los datos oficiales y el estado vigente.
+2. O utilizando el validador oficial de **1EdTech / IMS Global**:
 
 > [!TIP]
-> **Validador Externo (IMS Global):**
-> Puedes subir tu archivo descargado o pegar el link de tu insignia en: [https://openbadgesvalidator.imsglobal.org/](https://openbadgesvalidator.imsglobal.org/)
-> El sistema analizará la firma digital y confirmará que la institución emisora y tu identidad coinciden perfectamente.
-
-## 4. ¿Por qué mi imagen es "especial"?
-
-A diferencia de un simple diploma digital en PDF o una captura de pantalla, tu insignia descargada lleva tu **identidad digital grabada en su código**. Es un archivo inteligente que "sabe" quién lo emitió, a quién pertenece y qué criterios se cumplieron para obtenerlo.
+> **Validador Oficial Open Badges 2.0:**
+> Sube tu archivo descargado (`.png` o `.svg`) o pega el enlace de tu insignia en [https://openbadgesvalidator.imsglobal.org/](https://openbadgesvalidator.imsglobal.org/). El validador comprobará los metadatos, la identidad del emisor y la lista oficial de revocaciones.
