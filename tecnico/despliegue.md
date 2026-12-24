@@ -1,77 +1,146 @@
 # Guía de Despliegue
 
 > [!IMPORTANT]
-> **Disclaimer de Distribución:** Este proyecto se distribuye exclusivamente como **código fuente**. No se proporcionan binarios pre-compilados ni imágenes oficiales en registros públicos. Cada institución es responsable de compilar, construir y asegurar su propia instancia para garantizar la integridad del proceso de "horneado" de insignias.
+> **Disclaimer de Distribución:** Este proyecto se distribuye exclusivamente como **código fuente**. No se proporcionan binarios pre-compilados ni imágenes oficiales en registros públicos. Cada institución es responsable de compilar, construir y operar su propia instancia para garantizar la soberanía y la integridad del proceso de emisión y horneado de insignias.
 
-El despliegue se basa en una arquitectura de **compilación nativa**, lo que permite que el servicio sea extremadamente ligero y rápido, ideal para entornos donde la eficiencia de recursos es una prioridad.
+La plataforma puede desplegarse tanto en **modo JVM** (rápido de compilar, ideal para la mayoría de despliegues) como en **modo Nativo** (ejecutable GraalVM ultra-ligero sin JVM en tiempo de ejecución). En ambos casos, **Quarkus Quinoa** compila e incrusta el frontend Nuxt 4 dentro del mismo artefacto.
 
-## 🏗️ Proceso de Construcción (Build)
+---
 
-Para generar el artefacto final, el sistema utiliza **Quarkus** en modo nativo. Esto genera un ejecutable binario que no requiere de una JVM externa dentro del contenedor, reduciendo la superficie de ataque y el consumo de memoria.
+## 🏗️ Requisitos Previos
 
-### Requisitos previos
+* **Java JDK 21** (requerido por Quarkus 3.30+).
+* **PostgreSQL 15+** (con soporte para la extensión `pg_trgm`, habilitada automáticamente por las migraciones de Flyway).
+* **Motor de Contenedores OCI:** **Podman** o **Docker**.
+* **Credenciales externas:**
+  * Cliente OAuth 2.0 / OIDC en **Google Cloud Console** (URI de redirección configurada hacia tu dominio).
+  * Cuenta y API Key en **Resend** con un dominio remitente verificado.
 
-* JDK 17 o superior.
-* Motor de contenedores compatible con OCI (**Podman** o **Docker**).
-* Acceso a internet para la descarga de dependencias (Gradle y npm).
+---
 
-### Script de compilación recomendado
+## 🔨 Proceso de Construcción (Build)
 
-El siguiente flujo automatiza la limpieza, la compilación nativa (dentro de un contenedor para asegurar paridad de entorno) y el empaquetado de la imagen:
+### Opción A: Imagen JVM (Recomendada para rapidez de compilación)
 
-#### 1. Compilación Nativa (Frontend integrado vía Quinoa)
 ```bash
-./gradlew clean build -Dquarkus.package.type=native -Dquarkus.native.container-build=true -x test
+# 1. Compilar backend + frontend (Orval + Nuxt 4 vía Quinoa)
+./gradlew clean build -x test
+
+# 2. Construir imagen de contenedor JVM (UBI 9 + OpenJDK 21)
+podman build \
+    -f src/main/docker/Dockerfile.jvm \
+    -t open-badges-platform:latest .
 ```
 
-#### 2. Construcción de la imagen de contenedor (Micro-image)
+### Opción B: Imagen Nativa (Menor consumo de memoria)
+
+La imagen `Dockerfile.native-micro` incluye las librerías gráficas nativas necesarias (`freetype`, `fontconfig`, `libpng`, `libjpeg-turbo`) para el procesamiento y horneado de imágenes con AWT en modo headless.
+
 ```bash
+# 1. Compilación nativa dentro de contenedor
+./gradlew clean build \
+    -Dquarkus.native.enabled=true \
+    -Dquarkus.native.container-build=true \
+    -x test
+
+# 2. Construir micro-imagen nativa
 podman build \
     -f src/main/docker/Dockerfile.native-micro \
-    -t quarkus/open-badges-platform:latest .
+    -t open-badges-platform:native .
 ```
+
+> [!TIP]
+> Si utilizas Docker en lugar de Podman, simplemente sustituye `podman build` por `docker build`.
+
+---
 
 ## ⚙️ Configuración vía Variables de Entorno
 
-Aunque el proyecto incluye un archivo `application.properties` base, **no debe ser modificado directamente**. La plataforma está diseñada para ser configurada íntegramente mediante variables de entorno (ENVs), lo que facilita el despliegue en cualquier orquestador.
+> [!CAUTION]
+> **Nunca modifiques ni subas credenciales en `src/main/resources/application.properties`.** Toda la configuración productiva debe inyectarse mediante variables de entorno o gestores de secretos.
 
-| Variable de Entorno                                             | Descripción                                             | Ejemplo / Valor                   |
-| --------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------- |
-| `COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_DOMAIN`                | URL pública de la plataforma.                           | `https://badges.tu-comunidad.com` |
-| `COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_SECURITY_SUPER_ADMINS` | Lista de correos (separados por coma) con acceso admin. | `admin@gdg.com,dev@gdg.com`       |
-| `QUARKUS_OIDC_CLIENT_ID`                                        | Identificador de cliente de Google Cloud.               | `...apps.googleusercontent.com`   |
-| `QUARKUS_OIDC_CREDENTIALS_SECRET`                               | Secreto del cliente de Google Cloud.                    | `GOCSPX-...`                      |
-| `RESEND_API_KEY`                                                | API Key de Resend para el envío de correos.             | `re_123456789...`                 |
-| `RESEND_FROM`                                                   | Correo remitente autorizado en Resend.                  | `no-reply@tu-dominio.com`         |
+| Variable de Entorno | Obligatoria | Descripción | Ejemplo |
+| :--- | :---: | :--- | :--- |
+| `COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_DOMAIN` | Sí | URL pública base de la plataforma (sin barra final). | `https://badges.tu-comunidad.com` |
+| `COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_SECURITY_SUPER_ADMINS` | Sí | Correos con permisos de Super Administrador (separados por coma). | `admin@comunidad.com,lider@comunidad.com` |
+| `QUARKUS_DATASOURCE_JDBC_URL` | Sí | Cadena de conexión JDBC a PostgreSQL. | `jdbc:postgresql://postgres:5432/openbadges` |
+| `QUARKUS_DATASOURCE_USERNAME` | Sí | Usuario de PostgreSQL. | `openbadges` |
+| `QUARKUS_DATASOURCE_PASSWORD` | Sí | Contraseña de PostgreSQL. | `secreto_seguro` |
+| `QUARKUS_OIDC_CLIENT_ID` | Sí | Client ID de Google OAuth 2.0. | `...apps.googleusercontent.com` |
+| `QUARKUS_OIDC_CREDENTIALS_SECRET` | Sí | Client Secret de Google OAuth 2.0. | `GOCSPX-...` |
+| `RESEND_API_KEY` | Sí | API Key de Resend para correos transaccionales. | `re_123456789...` |
+| `RESEND_FROM` | Sí | Dirección remitente verificada en Resend. | `no-reply@tu-dominio.com` |
+| `RESEND_WEBHOOK_SECRET` | Recomendada | Secreto para validar los webhooks de estado de entrega en `/api/webhooks/resend`. | `whsec_...` |
+| `QUARKUS_HTTP_PORT` | No | Puerto HTTP interno del contenedor (por defecto `8080`). | `8080` |
 
-## 📦 Orquestación (Compose)
+### Migraciones de Base de Datos (Flyway)
 
-El despliegue se recomienda mediante un archivo de definición de servicios que asegure la persistencia y la red correcta.
+Al arrancar la aplicación, **Flyway** ejecuta automáticamente las migraciones versionadas en `src/main/resources/db/migration/` (creación de tablas, extensión `pg_trgm`, índices de búsqueda, tablas de auditoría, seguimiento de correos, campañas QR, invitaciones pendientes y detalles de perfil). No necesitas ejecutar scripts SQL manualmente.
 
-### Persistencia (SQLite)
+---
 
-Es vital montar el volumen de datos correctamente. El archivo de base de datos vive en `/work/data`. Si usas sistemas con SELinux activo (como Fedora o RHEL), recuerda usar el sufijo `:Z`.
+## 📦 Orquestación con Compose (Aplicación + PostgreSQL)
+
+Ejemplo de archivo `compose.yaml` listo para producción detrás de un proxy inverso:
 
 ```yaml
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: open-badges-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openbadges
+      POSTGRES_USER: openbadges
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openbadges -d openbadges"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   open-badges-platform:
-    image: localhost/quarkus/open-badges-platform:latest
+    image: localhost/open-badges-platform:latest
     container_name: open-badges-platform
     restart: unless-stopped
-    volumes:
-      - ./data:/work/data:Z
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
     environment:
-      - COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_DOMAIN=https://tus-badges.com
-      - COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_SECURITY_SUPER_ADMINS=lider@comunidad.com
-      - QUARKUS_OIDC_CLIENT_ID=TU_CLIENT_ID
-      - QUARKUS_OIDC_CREDENTIALS_SECRET=TU_SECRET
-      - RESEND_API_KEY=re_TU_KEY
-      - RESEND_FROM=badges@tu-dominio.com
+      COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_DOMAIN: https://badges.tu-comunidad.com
+      COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_SECURITY_SUPER_ADMINS: lider@comunidad.com
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/openbadges
+      QUARKUS_DATASOURCE_USERNAME: openbadges
+      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      QUARKUS_OIDC_CLIENT_ID: ${QUARKUS_OIDC_CLIENT_ID}
+      QUARKUS_OIDC_CREDENTIALS_SECRET: ${QUARKUS_OIDC_CREDENTIALS_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      RESEND_FROM: badges@tu-dominio.com
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET}
 
+volumes:
+  pg_data:
 ```
+
+---
+
+## 🔔 Configuración de Webhooks de Resend (Opcional pero Recomendado)
+
+Para habilitar el seguimiento en tiempo real de entregas, rebotes y fallos de correo:
+
+1. En el panel de **Resend**, crea un nuevo Webhook apuntando a:
+   `https://badges.tu-comunidad.com/api/webhooks/resend`
+2. Suscríbete a los eventos de correo (`email.sent`, `email.delivered`, `email.bounced`, `email.delivery_delayed`, `email.complained`).
+3. Copia el secreto generado y configúralo en la variable `RESEND_WEBHOOK_SECRET`.
+
+---
 
 ## 🛡️ Notas de Seguridad en Producción
 
-1. **Proxy Inverso:** Se asume que la plataforma corre detrás de un Proxy Inverso (Traefik, Nginx o Caddy) que gestione el SSL/TLS. Las propiedades de `proxy-address-forwarding` ya están habilitadas en el código base.
-2. **HSTS:** La redirección forzada a HTTPS está activa por defecto en el perfil de producción.
-3. **Base de Datos:** SQLite es ideal para la mayoría de las comunidades, pero asegúrate de incluir la carpeta `./data` en tus políticas de respaldo (backups).
+1. **Proxy Inverso y TLS:** Despliega siempre detrás de un proxy inverso (Caddy, Nginx, Traefik o Cloudflare) que gestione certificados HTTPS. El reenvío de cabeceras de proxy (`proxy-address-forwarding`) está contemplado en la configuración de Quarkus.
+2. **Respaldos de PostgreSQL:** Debido a que tanto las credenciales como las imágenes originales (`bytea`) residen en PostgreSQL, programa respaldos automáticos periódicos (`pg_dump`) del volumen de base de datos.
+3. **Inmutabilidad del Dominio:** El valor de `COM_GDGGUADALAJARA_OPEN_BADGES_PLATFORM_DOMAIN` forma parte del `id` canónico de las acreditaciones Open Badges 2.0. Elige un dominio permanente antes de emitir insignias oficiales en producción.
