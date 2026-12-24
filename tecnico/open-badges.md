@@ -1,81 +1,107 @@
-# El Estándar Open Badges
+# El Estándar Open Badges 2.0
 
-Una insignia digital en esta plataforma no es un simple archivo gráfico; es un **contenedor de datos verificables**. Nos adherimos al estándar **Open Badges**, lo que permite que las insignias emitidas sean portables y reconocidas por cualquier "mochila digital" (backpack) o validador externo.
+Una insignia digital en esta plataforma no es un simple archivo gráfico; es un **contenedor de datos verificables**. Implementamos la especificación **Open Badges 2.0 (1EdTech)** con verificación alojada (*Hosted Verification*), lo que permite que las credenciales sean portables, revocables y reconocidas por cualquier mochila digital (*backpack*) o validador externo.
 
 ## 1. La Anatomía de una Insignia
 
-El estándar se basa en tres componentes principales interconectados mediante **JSON-LD**:
+El estándar se basa en cuatro recursos públicos interconectados mediante **JSON-LD**:
 
-| Componente                 | Descripción                                                                                     |
-| -------------------------- | ----------------------------------------------------------------------------------------------- |
-| **Issuer (Emisor)**        | La entidad que otorga la insignia (ej. GDG Guadalajara).                                        |
-| **BadgeClass**             | La definición del logro (Nombre, descripción, criterios e imagen).                              |
-| **Assertion (Afirmación)** | La prueba individual de que una persona específica obtuvo la insignia en una fecha determinada. |
+| Recurso | Endpoint | Descripción |
+| :--- | :--- | :--- |
+| **Issuer (Emisor)** | `GET /api/v2/issuers/{issuerUuid}` | Perfil oficial de la entidad que otorga el reconocimiento (nombre, sitio web, correo, logotipo y enlace a su lista de revocación). |
+| **BadgeClass** | `GET /api/v2/badges/{uuid}` | Definición del logro (nombre, descripción, criterios en Markdown, imagen base y referencia al emisor). |
+| **Assertion (Acreditación)** | `GET /api/v2/assertions/{uuid}` | Prueba individual de que una persona específica obtuvo una `BadgeClass` en una fecha determinada. |
+| **RevocationList** | `GET /api/v2/issuers/{issuerUuid}/revocations` | Lista oficial de acreditaciones revocadas por el emisor y el motivo de cada revocación. |
+
+---
 
 ## 2. La "Assertion": El Corazón de la Prueba
 
-Cuando el sistema emite una insignia, genera un objeto JSON-LD que vincula al receptor con el logro. Un ejemplo simplificado de lo que nuestro backend procesa es:
+Cuando el sistema emite una insignia, genera un documento JSON-LD conforme a Open Badges 2.0. Para proteger la privacidad del receptor, la dirección de correo se almacena y expone **hasheada con SHA-256** (en minúsculas, con prefijo `sha256$`):
 
 ```json
 {
   "@context": "https://w3id.org/openbadges/v2",
+  "id": "https://badges.tu-comunidad.com/api/v2/assertions/01950a1b-...",
   "type": "Assertion",
-  "id": "urn:uuid",
   "recipient": {
     "type": "email",
-    "hashed": false,
-    "identity": "dev@gdgguadalajara.com"
+    "identity": "sha256$e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "hashed": true
   },
-  "issuedOn": "1970-01-01T00:00:00Z",
-  "badge": "urn:uuid",
+  "badge": "https://badges.tu-comunidad.com/api/v2/badges/01950a10-...",
+  "issuedOn": "2026-12-23T18:00:00Z",
   "verification": {
-    "type": "HostedBadge"
-  }
+    "type": "hosted"
+  },
+  "evidence": [
+    {
+      "@context": "https://w3id.org/openbadges/v2",
+      "type": "Evidence",
+      "name": "Evidence",
+      "genre": "IdEvidence",
+      "description": "Participación destacada en DevFest Guadalajara"
+    }
+  ]
 }
 ```
 
+Si la acreditación ha sido revocada, incluye además los campos `"revoked": true` y `"revocationReason"`.
+
+### Negociación de Contenido (`Accept`)
+
+El endpoint `GET /api/v2/assertions/{uuid}` responde según la cabecera HTTP `Accept` del cliente:
+* **`Accept: application/ld+json`** (o `application/json`): Devuelve el documento JSON-LD puro para validadores automáticos y mochilas digitales.
+* **`Accept: text/html`** (navegadores web): Devuelve la vista pública HTML pre-renderizada con Qute, mostrando los detalles de la insignia, el emisor, el estado de validez/revocación y enlace directo al validador externo.
+
+---
+
 ## 3. El Proceso de "Baking" (Horneado)
 
-El "horneado" es el proceso técnico de inyectar la **Assertion** directamente en los metadatos de la imagen. Esto permite que la imagen "cargue" su propia certificación.
+El **horneado** (*Badge Baking*) inyecta el JSON-LD de la `Assertion` directamente dentro de los metadatos del archivo de imagen original. En **Open Badges Platform**, el horneado ocurre al vuelo a través del servicio `BakeImage` cuando el usuario descarga su insignia.
 
 ### En archivos PNG
-
-Utilizamos los fragmentos de metadatos (chunks) del estándar PNG.
-
-* Se inyecta un bloque tipo `tEXt`.
-* La clave utilizada es `openbadges:assertion`.
-* El valor es el JSON completo de la Assertion.
+Se inyectan fragmentos de texto estándar (`tEXt` chunks) en la estructura del PNG:
+* **`openbadges`**: Contiene el documento JSON-LD completo de la `Assertion`.
+* **`Description`**: Nombre de la insignia (`Badge: <nombre>`).
+* **`Comment`**: Atribución oficial del emisor (`Insignia oficial de <emisor>`).
 
 ### En archivos SVG
-
-Dado que el SVG es XML, el proceso es más limpio y legible:
-
-* Inyectamos una etiqueta `<openbadges:assertion>` al inicio del documento.
-* Usamos el tipo de contenido `JSON-LD`.
-* Esto garantiza que la imagen siga siendo escalable y que los validadores puedan leer el DOM para extraer la prueba.
+Dado que SVG es un documento XML, el proceso inserta los metadatos directamente en el árbol del documento (con protección contra XXE/DOCTYPE):
+* Agrega el espacio de nombres `xmlns:openbadges="http://openbadges.org"` al elemento raíz `<svg>`.
+* Inserta como primer hijo la etiqueta `<openbadges:assertion verify="https://.../api/v2/assertions/{id}">` conteniendo el JSON-LD dentro de una sección `CDATA`.
 
 > [!IMPORTANT]
-> Al descargar la imagen, el usuario se lleva consigo la prueba de autenticidad. Si se eliminan los metadatos (por ejemplo, al procesar la imagen con una herramienta de compresión agresiva), la insignia pierde su validez técnica.
+> Al descargar la imagen horneada, el usuario obtiene un archivo autónomo que porta su propia prueba de autenticidad. Si la imagen se re-comprime o edita con herramientas que eliminan metadatos (por ejemplo, al enviarla sin formato documento por mensajería), perderá los datos horneados, aunque su URL pública de verificación seguirá siendo válida.
 
-## 4. Verificación y Portabilidad
+---
 
-Gracias a que respetamos el estándar OpenBadges, cualquier usuario puede tomar su imagen `.png` o `.svg` y subirla a plataformas como:
+## 4. Lista de Revocación (`RevocationList`)
 
-* **Badgr / Canvas Badges**
-* **Open Badge Validator**
-* **Mochilas digitales personalizadas**
+Cada organización emisora expone su propia lista oficial de revocación en:
 
-El verificador leerá los metadatos, consultará la URL del emisor y confirmará que la insignia es legítima y no ha sido alterada.
+```text
+GET /api/v2/issuers/{issuerUuid}/revocations
+```
 
-## 5. Implementación en el Código
+Cuando un `Owner` o `Admin` revoca una acreditación, esta aparece automáticamente en la lista de revocación junto con su motivo (`revocationReason`) y su respuesta en `/api/v2/assertions/{uuid}` refleja el estado revocado. Si posteriormente se rehabilita (`unrevoke`), sale de la lista y vuelve a validarse como vigente.
 
-En nuestro backend de **Quarkus**, la lógica de horneado está centralizada para asegurar que, sin importar el formato de origen, el resultado final cumpla con las especificaciones de la **IMS Global Learning Consortium**.
+---
+
+## 5. Verificación y Portabilidad
+
+Cualquier persona, reclutador o sistema externo puede verificar la autenticidad de una insignia de dos maneras:
+
+1. **Por URL pública:** Ingresando la URL de la `Assertion` (`/api/v2/assertions/{uuid}`) en un validador compatible.
+2. **Por archivo horneado:** Subiendo el `.png` o `.svg` descargado a una mochila digital (como Canvas Badges / Badgr) o al validador oficial de 1EdTech.
+
+El validador extrae los metadatos, consulta en vivo la URL alojada en el servidor del emisor, comprueba que la `BadgeClass` y el `Issuer` coincidan y verifica que el identificador no figure en la `RevocationList`.
+
+---
 
 ## 📚 Recursos y Enlaces Oficiales
 
-Aquí están las referencias directas al estándar para quienes quieran profundizar en la especificación técnica:
-
-* **[1EdTech (Anteriormente IMS Global)](https://www.1edtech.org/standards/openbadges):** Los custodios actuales del estándar Open Badges. Aquí es donde vive la documentación oficial más reciente.
-* **[Especificación de Open Badges](https://www.imsglobal.org/spec/clr/v2p0/):** El documento técnico detallado que seguimos para la implementación de nuestras *Assertions* y el proceso de *baking*.
-* **[Open Badge Validator](https://validator.openbadges.org/):** La herramienta de referencia para comprobar si las insignias que "horneamos" en Quarkus cumplen con todas las reglas del estándar.
-* **[W3C JSON-LD](https://json-ld.org/):** Para entender la magia de los contextos (`@context`) que usamos en nuestros archivos SVG.
+* **[1EdTech Open Badges](https://www.1edtech.org/standards/openbadges):** Sitio oficial de los custodios del estándar.
+* **[Especificación Open Badges 2.0](https://www.imsglobal.org/spec/ob/v2p0/):** Especificación técnica completa de `Assertion`, `BadgeClass`, `Issuer`, `RevocationList` y *Badge Baking*.
+* **[Open Badges Validator (1EdTech / IMS Global)](https://openbadgesvalidator.imsglobal.org/):** Herramienta oficial para comprobar que las acreditaciones y archivos horneados cumplen con el estándar.
+* **[W3C JSON-LD](https://json-ld.org/):** Especificación del formato de datos enlazados utilizado en el estándar.
