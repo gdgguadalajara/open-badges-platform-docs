@@ -30,8 +30,9 @@ export default defineConfig({
         collapsed: false,
         items: [
           { text: 'Super Administrador', link: '/usuario/super-admin' },
-          { text: 'Owner de Institución', link: '/usuario/owner' },
-          { text: 'Emisión de Insignias', link: '/usuario/emision' },
+          { text: 'Owner y Equipo', link: '/usuario/owner' },
+          { text: 'Emisión, Correos y Revocación', link: '/usuario/emision' },
+          { text: 'Campañas QR (Eventos)', link: '/usuario/campanas-qr' },
           { text: 'Guía del Receptor', link: '/usuario/receptor' },
         ]
       },
@@ -40,7 +41,7 @@ export default defineConfig({
         collapsed: true,
         items: [
           { text: 'Arquitectura del Sistema', link: '/tecnico/arquitectura' },
-          { text: 'Estándar Open Badges', link: '/tecnico/open-badges' },
+          { text: 'Estándar Open Badges 2.0', link: '/tecnico/open-badges' },
           { text: 'Guía de Despliegue', link: '/tecnico/despliegue' },
           { text: 'Glosario de Términos', link: '/tecnico/glosario' },
         ]
