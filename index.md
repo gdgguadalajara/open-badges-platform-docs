@@ -4,7 +4,7 @@ layout: home
 hero:
   name: "Open Badges Platform"
   text: "Reconocimiento con Identidad"
-  tagline: Plataforma de emisión y verificación de insignias digitales para organizaciones.
+  tagline: Plataforma Open Source para emitir, administrar, reclamar y verificar insignias digitales Open Badges 2.0 de forma soberana.
   image:
     light: GDG Guadalajara.svg
     dark: GDG Guadalajara - Dark.svg
@@ -18,12 +18,14 @@ hero:
       link: https://github.com/gdgguadalajara/open-badges-platform
 
 features:
-  - title: 🛡️ Estándar Open Badges
-    details: Implementación del estándar global de insignias, permitiendo que cada logro sea portable y verificable en cualquier plataforma compatible.
-  - title: 🔓 Open Source
-    details: Protegido bajo la licencia AGPL-3.0 y desarrollado por y para la comunidad. El código es totalmente abierto, fomentando la transparencia y la colaboración.
+  - title: 🛡️ Estándar Open Badges 2.0
+    details: Emisión JSON-LD verificable, Badge Baking en PNG/SVG, lista oficial de revocación por emisor y validación compatible con 1EdTech (IMS Global).
+  - title: 📱 Campañas QR y Emisión Masiva
+    details: Emite por correo o CSV con seguimiento de entrega vía Resend, o proyecta códigos QR rotativos en Modo Evento para reclamos en un clic.
+  - title: 🔓 Soberanía y Open Source
+    details: Protegido bajo la licencia AGPL-3.0 y desarrollado por la comunidad. Cada organización opera su propia infraestructura multi-emisor con control total.
   - title: ⚡ Arquitectura Moderna
-    details: Diseñada bajo principios Cloud-Native utilizando Quarkus y Nuxt 3. Una estructura enfocada en la eficiencia, la rapidez de respuesta y la facilidad de despliegue en entornos productivos.
+    details: Monolito modular con Quarkus (Java 21), Nuxt 4 (Vue 3 + Tailwind CSS v4) embebido vía Quinoa y PostgreSQL con migraciones Flyway.
 ---
 
 <style>
@@ -35,4 +37,4 @@ features:
 
 ## Sobre el Proyecto
 
-Esta plataforma nace de la necesidad de reconocer el mérito y la participación de los miembros de las comunidades tecnológicas. Al ser un desarrollo de código abierto, permite que cualquier institución sea dueña de su propia infraestructura de certificación, asegurando que el reconocimiento sea un activo permanente para el receptor.
+Esta plataforma nace de la necesidad de reconocer el mérito y la participación de los miembros de las comunidades tecnológicas. Al ser un desarrollo de código abierto, permite que cualquier institución sea dueña de su propia infraestructura de certificación, asegurando que el reconocimiento sea un activo verificable y permanente para cada receptor.
